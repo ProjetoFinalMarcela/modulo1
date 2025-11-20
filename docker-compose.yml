@@ -1,0 +1,87 @@
+version: "3.9"
+
+services:
+
+  pf_mod1_postgres:
+    image: postgres:16
+    container_name: pf_mod1_postgres
+    environment:
+      POSTGRES_DB: project_final_mod1
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5435:5432"
+    networks:
+      - pf_mod1_net
+
+  pf_mod1_mongo:
+    image: mongo:6
+    container_name: pf_mod1_mongo
+    networks:
+      - pf_mod1_net
+
+  pf_mod1_opensearch:
+    image: opensearchproject/opensearch:2.11.1
+    container_name: pf_mod1_opensearch
+    environment:
+      - discovery.type=single-node
+      - plugins.security.disabled=true
+      - bootstrap.memory_lock=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    networks:
+      - pf_mod1_net
+
+  pf_mod1_graylog:
+    image: graylog/graylog:5.2
+    container_name: pf_mod1_graylog
+    depends_on:
+      - pf_mod1_mongo
+      - pf_mod1_opensearch
+    environment:
+      GRAYLOG_NODE_ID_FILE: "/usr/share/graylog/data/node-id"
+      GRAYLOG_PASSWORD_SECRET: "A-very-long-secret-for-graylog"
+      GRAYLOG_ROOT_PASSWORD_SHA2: "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918" # admin
+      GRAYLOG_HTTP_EXTERNAL_URI: "http://localhost:9000/"
+      GRAYLOG_ELASTICSEARCH_HOSTS: http://pf_mod1_opensearch:9200
+      GRAYLOG_MONGODB_URI: mongodb://pf_mod1_mongo:27017/graylog
+    ports:
+      - "9000:9000"
+      - "12201:12201/udp"
+    networks:
+      - pf_mod1_net
+
+  pf_mod1_sonarqube:
+    image: sonarqube:lts-community
+    container_name: pf_mod1_sonarqube
+    environment:
+      - SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true
+    ports:
+      - "9001:9000"
+    networks:
+      - pf_mod1_net
+
+  pf_mod1_app:
+    build: .
+    container_name: pf_mod1_app
+    depends_on:
+      - pf_mod1_postgres
+      - pf_mod1_graylog
+      - pf_mod1_sonarqube
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://pf_mod1_postgres:5432/project_final_mod1
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      GRAYLOG_HOST: pf_mod1_graylog
+      GRAYLOG_PORT: 12201
+    ports:
+      - "8081:8081"
+    networks:
+      - pf_mod1_net
+
+networks:
+  pf_mod1_net:
+    driver: bridge
